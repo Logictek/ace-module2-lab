@@ -17,6 +17,36 @@ export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
       const orderLinesData = body.orderLinesData || ''
+
+      const normalized = orderLinesData.toLowerCase()
+      const forbiddenKeywords = [
+        'constructor',
+        'prototype',
+        '__proto__',
+        'process',
+        'require',
+        'global',
+        'module',
+        'child_process',
+        'exec',
+        'spawn',
+        'this',
+        'eval',
+        'reflect',
+        'proxy',
+        'object',
+        'import'
+      ]
+
+      const containsForbiddenKeyword = forbiddenKeywords.some(keyword => normalized.includes(keyword))
+      const containsForbiddenChar = /[\[\]`]/.test(orderLinesData)
+      const containsEscapeSequence = /\\x[0-9a-f]{2}/i.test(orderLinesData) || /\\u[0-9a-f]{4}/i.test(orderLinesData) || /\\u\{[0-9a-f]+\}/i.test(orderLinesData)
+      const containsCapitalFunction = /Function/.test(orderLinesData)
+
+      if (containsForbiddenKeyword || containsForbiddenChar || containsEscapeSequence || containsCapitalFunction) {
+        return next(new Error('Blocked: Potential code injection / sandbox escape detected.'))
+      }
+
       try {
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
